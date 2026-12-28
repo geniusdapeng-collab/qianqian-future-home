@@ -1,0 +1,36 @@
+.appbar,.brand-set,.brand-set button,.top-actions,.appbar nav,.appbar nav button,.projects button{display:flex;align-items:center}
+.appbar{background:white;height:70px;border-bottom:1px solid #e4e7df;justify-content:space-between;padding:0 clamp(17px,2.1vw,40px);gap:15px;flex:none}
+.brand-set{gap:16px}
+.brand-set>span:nth-child(2){height:22px;width:1px;background:#dee2dc}
+.brand-set button{gap:7px;color:#596456;font-size:13px;padding:8px 5px;border-radius:7px;white-space:nowrap}
+.appbar nav{height:100%;gap:clamp(17px,2.4vw,48px)}
+.appbar nav button{height:100%;gap:7px;font-size:14px;position:relative;color:#687067;white-space:nowrap}
+.appbar nav button:hover{color:var(--green);background:none}
+.appbar nav button[aria-current=page]{color:#294832;font-weight:620}
+.appbar nav button[aria-current=page]:after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:5px 5px 0 0;background:#426046}
+.top-actions{gap:9px}
+#new{border:0;padding-inline:8px}
+.projects{display:grid;gap:8px;max-height:53vh;overflow:auto}
+.projects button{gap:14px;border-radius:12px;border:1px solid var(--line);padding:14px;text-align:left;overflow-wrap:anywhere}
+.projects button[aria-pressed=true]{background:#f2f6eb;border-color:#b8cda9}
+.projects button>span{width:40px;height:40px;background:#e4ecd9;color:#456146;flex:none;border-radius:12px;display:grid;place-items:center}
+.projects div{flex:1}
+.projects small{display:block;color:var(--muted);margin-top:4px}
+#stage{position:relative}
+.engine-candidate{position:absolute;inset:0}
+.engine-overlay{position:fixed;inset:0;z-index:300}
+.library-actions{flex-wrap:wrap}
+#preview-engine{margin-right:auto;color:#315440;background:#f0f5ee;border-color:#dae7d2}
+#preview-engine:not(:disabled):hover{background:#e2eddc}
+@media(max-width:540px){
+  .library-actions{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
+  .library-actions .fh-btn{padding:0 5px;gap:5px;font-size:12px}
+  #preview-engine{grid-column:1/-1;width:100%}
+}
+#unsaved,.inline-toast{background:#fff2de;color:#903e12;font-size:13px;padding:10px 14px;border:1px solid #ffe2b3;border-radius:10px}
+#unsaved{position:fixed;top:74px;right:10px;z-index:45}
+@media(max-width:1160px){.appbar{padding:0 16px;gap:7px}.brand-set{gap:9px}.top-actions{gap:6px}.top-actions button{padding:0 10px}.appbar nav{gap:17px}.appbar nav button{font-size:13px;gap:5px}}
+@media(max-width:1030px){.top-actions #new span,.top-actions #edit span,.brand-set button span{display:none}.fh-brand{font-size:17px;gap:6px}}
+@media(max-width:866px){.appbar nav svg{display:none}.appbar nav{gap:13px}.appbar{padding:0 12px}}
+@media(max-width:740px){.appbar{height:96px;flex-wrap:wrap;gap:0;padding-top:8px}.appbar nav{order:3;width:100%;height:40px;gap:4px;justify-content:space-around}.appbar nav button{font-size:13px;justify-content:center}.appbar nav svg{display:block;width:14px}.brand-set{gap:6px}.brand-set>span:nth-child(2){display:none}.brand-set button{gap:2px}.fh-brand{font-size:16px}.fh-brand svg{width:28px}.top-actions .fh-btn{height:34px;gap:5px;padding:0 9px;font-size:12px}}
+@media(max-width:380px){.top-actions #share span,.appbar nav svg{display:none}.appbar nav button{font-size:12px}}

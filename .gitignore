@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.DS_Store
+.env*
+*.log
+*.zip
+example/*.html
+example/效果图/
+example/*.pdf
+example/*.svg
+example/*.csv
+docs/*
+!docs/showcase/
+!docs/playback.md

@@ -1,0 +1,66 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+
+const origin='http://127.0.0.1:'+Number(process.env.PORT||46128)
+const browser=await chromium.launch({channel:'chrome',headless:true})
+try{
+  for(const [width,height] of [[1536,960],[375,812]]){
+    const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'})
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    const wait=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))))
+    const dimensions=()=>page.locator('.model canvas').evaluate(el=>[el.width,el.height,el.clientWidth,el.clientHeight])
+    const press=key=>page.locator('[data-act="'+key+'"]').click()
+    const take=async name=>{
+      await wait()
+      const before=await dimensions()
+      const [download]=await Promise.all([page.waitForEvent('download'),press('snapshot')])
+      assert.match(download.suggestedFilename(),/^未来家-(空间|室内|整栋|天花)-\d+\.png$/)
+      const bytes=await readFile(await download.path())
+      const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20)
+      assert.equal(bytes.subarray(1,4).toString(),'PNG')
+      assert.ok(bytes.length>200000)
+      assert.ok(Math.max(w,h)<=2560 && w*h<=4096000)
+      assert.ok(Math.max(w,h)>1950)
+      assert.ok(Math.abs(w/h-before[2]/before[3])<.006)
+      await wait()
+      assert.deepEqual(await dimensions(),before,'输出后必须恢复原绘图尺寸')
+      if(process.env.EXPORT_SHOTS&&width===1536)await download.saveAs(process.env.EXPORT_SHOTS+'/'+name+'.png')
+      console.log(width,name,w,h,bytes.length)
+      return bytes
+    }
+    await page.goto(origin)
+    await page.locator('.tags button:visible').first().waitFor()
+    await take('全屋')
+    await press('indoor')
+    await press('atelier')
+    const initial=await take('云石暖白')
+    await page.locator('[data-scheme=noir]').click()
+    const next=await take('意式胡桃')
+    assert.ok(!initial.equals(next))
+    await page.locator('[data-scheme=ink]').click()
+    const third=await take('东方雅居')
+    assert.ok(!next.equals(third))
+    await page.locator('[data-compare=original]').click()
+    const old=await take('原版复核')
+    assert.ok(old.equals(initial),'同一机位切回原版应还原原渲染')
+    await page.locator('[data-at=close]').click()
+    const guide=page.locator('[data-act=guide]')
+    assert.equal(await guide.getAttribute('aria-pressed'),'true')
+    await guide.click()
+    assert.equal(await guide.getAttribute('aria-pressed'),'false')
+    await page.locator('[data-scene=cinema]').click()
+    await take('观影')
+    await press('ceiling')
+    await take('天花')
+    await page.evaluate(()=>{HTMLCanvasElement.prototype.toBlob=cb=>cb(null)})
+    await press('snapshot')
+    await page.locator('#toast').filter({hasText:'无法保存效果图'}).waitFor()
+    assert.ok(await page.locator('[data-act=snapshot]').isEnabled())
+    await press('iso')
+    await page.locator('.tags button:visible').first().waitFor()
+    assert.deepEqual(errors,[])
+    await page.close()
+  }
+}finally{await browser.close()}

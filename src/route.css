@@ -1,0 +1,53 @@
+[data-act=guide]{flex:none;display:flex;gap:7px;align-items:center;padding:11px 10px;font-size:13px;white-space:nowrap;border-radius:12px;color:#58635b;background:#f0f2ee;margin-right:7px;font-weight:580}
+[data-act=guide][aria-pressed=true]{background:#e9f2da;color:#34532e}
+[data-act=guide]:hover{box-shadow:inset 0 0 0 1px #9ab782}
+[data-act=guide][aria-pressed=true] svg{fill:#68874d;stroke:#68874d}
+.walk-layer,.walk-bar,[data-act=walk-view]{display:none}
+.guiding :is(.scene-tray,.viewtools,.tips,.viewbar,.floors,.tags,.hotspots,.level-tags){display:none}
+.guiding .info-block{max-width:calc(100% - 180px)}
+.guiding .model{inset:68px 12px 77px}
+.guiding.inside .model{inset:95px 22px 84px}
+.guiding [data-act=walk-view]{position:absolute;right:var(--pad);top:var(--pad);display:flex;align-items:center;gap:7px;font-size:13px;padding:9px 14px;color:var(--green);background:white;border:1px solid #d5ddd2;border-radius:10px}
+.guiding [data-act=walk-view]:hover{background:#e6f3ce}
+.guiding:not(.inside) .walk-layer,.walk-nodes{display:block;position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.walk-layer>svg>path{fill:none;stroke:#dcff91;stroke-width:3;stroke-linecap:round;stroke-dasharray:6 9;animation:walk-flow 1s linear infinite;filter:drop-shadow(0px 1px 2px #15280f) drop-shadow(0px 0px 6px #b2ff65)}
+@keyframes walk-flow{to{stroke-dashoffset:-30}}
+.walk-place,.walk-device,.walk-bar button{display:flex;align-items:center;gap:6px;white-space:nowrap;border-radius:20px;font-size:12px;font-weight:570}
+.walk-place,.walk-device{position:absolute;transform:translate(-50%,-50%);box-shadow:0 2px 9px #1b241b45,0 1px 2px #0002}
+.walk-place{background:#234535ed;color:white;padding:6px 12px;border:1px solid #ffffff90;z-index:1}
+.walk-place i{width:6px;height:6px;border-radius:50%;background:#ebffbf;flex:none}
+.walk-place span,.walk-bar span{overflow:hidden;text-overflow:ellipsis}
+.walk-place.live{background:#dfff9f;color:#203825;border-color:#fbfff0}
+.walk-place.live i{background:#37633c;animation:walk-pulse 1.8s infinite}
+@keyframes walk-pulse{from{box-shadow:0 0 0 0 #37633c88}to{box-shadow:0 0 0 6px #37633c00}}
+.walk-paused .walk-layer *{animation-play-state:paused!important}
+.walk-device{padding:5px 9px;font-size:11px;color:#244233;background:#fffffff2}
+.guiding .walk-bar{position:absolute;bottom:var(--inset);left:50%;transform:translateX(-50%);display:flex;align-items:center;border-radius:18px;background:#fffffff0;box-shadow:0 5px 24px #11251f14;max-width:calc(100% - 35px);overflow-x:auto;scrollbar-width:thin;gap:14px;padding:6px}
+.walk-bar button{position:relative;flex:none;padding:9px 13px;color:#60695d;max-width:146px;border-radius:13px}
+.walk-bar button+button:before{content:"";width:5px;height:5px;position:absolute;top:calc(50% - 3px);left:-12px;border:solid #a8b1a1;border-width:1px 1px 0 0;transform:rotate(45deg)}
+.walk-bar .passed{color:#415940;background:#edf4e4}
+.walk-bar [aria-current=step],.walk-bar [aria-current=step]:hover{background:#2f4a38;color:#e5ffbb}
+@media(max-width:1080px){
+  [data-act=guide]{font-size:12px;flex-direction:column;gap:5px;padding:8px 6px}
+}
+@media(max-width:740px){
+  [data-act=guide]{margin-right:3px;font-size:10px;gap:3px;padding:8px 5px;border-radius:10px}
+  .guiding .info-block{max-width:calc(100% - 122px);top:7px}
+  .guiding [data-act=walk-view]{font-size:11px;padding:6px 10px;top:10px}
+  .guiding .model,.guiding.inside .model{inset:40px 1px 48px}
+  .guiding.inside .model{left:9px;right:9px}
+  .guiding .walk-bar{bottom:6px;padding:4px;max-width:calc(100% - 18px);scrollbar-width:none}
+  .walk-bar button{padding:6px 9px;font-size:11px;max-width:100px}
+  .guiding .project-meta{display:none}
+}
+@media(max-width:900px),(max-height:590px){
+  .walk-place{font-size:10px;padding:3px 7px;gap:5px}
+  .walk-device{padding:5px}
+}
+@media(prefers-reduced-motion:reduce){.walk-layer *{animation:none!important}}
+.walk-device{border:1px solid #e2eade;gap:5px;box-shadow:0 1px 5px #1b241b42,0 4px 10px #121d1524}
+.walk-device svg{color:#385c40}
+.walk-device:has(span){padding:5px 8px}
+.walk-device span{overflow:hidden;text-overflow:ellipsis}
+.walk-device:has(span) svg{color:#47754f}
+.walk-bar button[aria-current=step]:focus-visible{outline-color:#658752}
