@@ -10,6 +10,7 @@
 | 设备与规则 | [model.js](src/model.js) | 同一实例的三维交互、点位、价格和场景目标 |
 | 空间与软装 | [viewport.js](src/viewport.js)、[architecture.js](src/architecture.js)、[furnish.js](src/furnish.js)、[decor.js](src/decor.js) | 室内、俯视、抬头看灯、跨层、导出和资源释放 |
 | 场景讲解 | [story.js](src/story.js)、[playback.js](src/playback.js)、[tour.js](src/tour.js)、[route.js](src/route.js) | 有声与无声、回退、重复播放、出口隐私 |
+| 方案放映 | [presentation.js](src/presentation.js)、[screen.js](src/screen.js)、[journey.js](src/journey.js)、[footpath.js](src/footpath.js) | 逐层通路、显影两侧、设备复位、[照片对比](src/lightbox.js)、[静音录制](src/recording.js)和离线客户页 |
 | 生成与存储 | [main.js](src/main.js)、[engine.js](src/engine.js)、[archive.js](src/archive.js) | 失败保留草稿、首帧、版本冲突和重复提交 |
 | 交付 | [outputs.js](src/outputs.js)、[pricing.js](src/pricing.js)、[pack.js](src/pack.js)、[build.mjs](build.mjs) | 单据金额、点位编号、客户字段白名单、断网打开 |
 

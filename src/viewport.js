@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {catalog,clamp,extent} from './model.js'
+import {indoorView} from './journey.js'
 import {finishFor} from './decor.js'
 import {shade} from './shade.js'
 import {atlas,gardenTexture} from './surfaces.js'
@@ -54,7 +55,7 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
 
   let focus='',selected='',points=false,dead=false,frame=0,lost=false,previous=0
   let width=1,height=1,top=false,ceiling=false,stack=false,level=p.floors[0].id
-  let indoor=false,preview=null
+  let indoor=false,preview=null,screening=null
   const view={...base}
   const values=new Map(p.devices.map(d=>[d,d.value]))
   const lightFor=()=>({8:1,12:.95,17:.89,18:.59,21:.095,23:.028}[preview?.hour??p.hour]??.75)
@@ -66,15 +67,31 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
       catch(error){
         cancelAnimationFrame(frame)
         frame=0
-        onError('3D 绘制失败 · '+error.message)
+        if(screening)screening.fail(error)
+        else onError('3D 绘制失败 · '+error.message)
       }
     })
   }
   function resize(){
     width=canvas.clientWidth;height=canvas.clientHeight
     if(!width||!height)return
-    renderer.setPixelRatio(Math.min(2,Math.max(1.72,devicePixelRatio),Math.sqrt(4000000/(width*height))))
-    renderer.setSize(width,height,false)
+    if(screening?.recording){
+      // Render at the delivery resolution, independent of the current
+      // viewport or later device rotations. CSS only fits the live preview.
+      width=screening.recording.width
+      height=screening.recording.height
+      renderer.setDrawingBufferSize(width,height,1)
+    }else if(screening){
+      // Render directly into an even-sized frame for AVC. Keep CSS sizing
+      // independent of the pixel dimensions used by the split view.
+      const ratio=Math.min(1.5,Math.sqrt(1800000/(width*height)))
+      const even=n=>Math.max(2,2*Math.floor(n*ratio/2))
+      width=even(width);height=even(height)
+      renderer.setDrawingBufferSize(width,height,1)
+    }else{
+      renderer.setPixelRatio(Math.min(2,Math.max(1.72,devicePixelRatio),Math.sqrt(4000000/(width*height))))
+      renderer.setSize(width,height,false)
+    }
     repaint()
   }
   const tmp=new T.Vector3()
@@ -87,6 +104,7 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
   function render(now){
     frame=0
     if(dead||lost||width<=0||height<=0)return
+    if(screening)return screening.render({width,height,now})
     const dt=Math.min(60,now-previous||16)
     previous=now
     const approach=(a,b,duration)=>{
@@ -124,11 +142,7 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
       // The opening shot is composed from a corner of the selected room.
       // Dragging changes viewing direction without walking through a wall.
       const r=active[0].r
-      const along=r.type==='entry'&&r.w>r.d||r.type==='living'&&r.d>r.w*1.15
-      const a=along?r.d:r.w,b=along?r.w:r.d
-      const lateral=(r.type==='bedroom'?-.234:r.type==='entry'?0:.246)*a
-      const eyeH=clamp(Math.min(a,b)*.37,1.27,1.59)
-      const x=along?b*.384:lateral,z=along?-lateral:b*.384
+      const {along,x,z,h:eyeH}=indoorView(r)
       const angle=Math.atan2(x,z)+view.yaw
       lens.position.set(r.x+x,eyeH,r.z+z)
       lens.lookAt(lens.position.x-Math.sin(angle)*cs,eyeH-sn,lens.position.z-Math.cos(angle)*cs)
@@ -236,9 +250,9 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
   const listen=(type,fn,options={})=>canvas.addEventListener(type,fn,{signal:controller.signal,...options})
   const distance=()=>{const [a,b]=pointers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
   function zoom(factor){view.zoom=clamp(view.zoom*factor,.52,3.8);repaint()}
-  listen('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0014))},{passive:false})
+  listen('wheel',e=>{if(screening)return;e.preventDefault();zoom(Math.exp(-e.deltaY*.0014))},{passive:false})
   listen('pointerdown',e=>{
-    if(e.button!==0)return
+    if(screening||e.button!==0)return
     if(preview)preview.orbit=false
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
@@ -291,19 +305,33 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
     start=null
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])listen(event,up)
-  listen('webglcontextlost',e=>{e.preventDefault();lost=true;onError('显卡连接中断，等待浏览器恢复')})
+  listen('webglcontextlost',e=>{e.preventDefault();lost=true;screening?.fail(Error('显卡连接中断'));onError('显卡连接中断，等待浏览器恢复')})
   listen('webglcontextrestored',()=>{lost=false;repaint()})
   const observer=new ResizeObserver(resize)
   observer.observe(canvas)
   resize()
   function reset(overhead=false){
     top=overhead
-    const dining=indoor&&p.rooms.find(r=>r.id===selected)?.type==='dining'
-    Object.assign(view,indoor?{yaw:-.15,pitch:dining?.028:.135,zoom:1}:top?{yaw:0,pitch:pi/2-.0001,zoom:1}:stack?{yaw:.35,pitch:.37,zoom:1}:ceiling?{yaw:.17,pitch:1.08,zoom:1}:base)
+    const room=indoor&&p.rooms.find(r=>r.id===selected)
+    Object.assign(view,room?{yaw:-.15,pitch:indoorView(room).tilt,zoom:1}:top?{yaw:0,pitch:pi/2-.0001,zoom:1}:stack?{yaw:.35,pitch:.37,zoom:1}:ceiling?{yaw:.17,pitch:1.08,zoom:1}:base)
     onPerspective(top)
     repaint()
   }
   return {
+    // The modal temporarily borrows this context. Keep the studio camera,
+    // device values and selection untouched, including on an aborted show.
+    screen(create){
+      if(dead||lost||screening||preview)throw Error('请先恢复三维视图')
+      pointers.clear()
+      screening=create({canvas,renderer,contact,scene,roomViews,repaint,resize})
+      function restore(){
+        const active=screening
+        screening=null
+        try{active?.dispose()}finally{resize()}
+      }
+      try{resize()}catch(error){restore();throw error}
+      return restore
+    },
     refresh(id,solo,showPoints,mode={}){
       preview=mode.preview||null
       if(stack!==!!mode.stack||ceiling!==!!mode.ceiling||indoor!==!!mode.indoor||(indoor&&id!==selected)){

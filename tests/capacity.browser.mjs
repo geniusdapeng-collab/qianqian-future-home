@@ -55,13 +55,28 @@ try{
       await p.locator('[data-scene=sleep]').click()
       await render()
       assert.match(await p.locator('.mode-feedback').textContent(),/6 层 72 个空间联动/)
+      await p.locator('[data-act=present]').click()
+      await p.locator('.film[data-frame=city]').waitFor()
+      assert.equal(await p.locator('.film-head select').inputValue(),'f6')
+      for(const id of ['f6','f1','f4']){
+        await p.locator('.film-head select').selectOption(id)
+        await p.locator('[data-chapter=walk]').click()
+        await p.locator('.film[data-frame=walk]').waitFor()
+        assert.equal(await p.locator('.film-controls option').count(),12)
+        await p.locator('[data-chapter=light]').click()
+        await p.locator('.film[data-frame=light]').waitFor()
+        assert.equal(await p.locator('.film-controls select').inputValue(),'r'+(Number(id.slice(1))-1)+'x1')
+      }
+      await p.locator('[data-film=close]').click()
+      await render()
+      assert.match(await p.locator('.panel-heading').innerText(),/6 m/)
     }
     return ms
   }
   for(const name of ['云栖雅苑','松庭别墅']){
     console.log(name,'本机离线首个房名可见',await run(join(process.cwd(),'example',name+'-互动演示.html')),'ms')
   }
-  console.log('6层、72个空间、200台设备离线首个房名可见',await run(path,true),'ms，整栋、六层天花、睡眠场景通过')
+  console.log('6层、72个空间、200台设备离线首个房名可见',await run(path,true),'ms，整栋、六层天花、睡眠场景和放映切层通过')
   assert.deepEqual(errors,[])
 }finally{
   await b.close()
