@@ -11,6 +11,7 @@ import {apply,scenes,catalog,naturalPalette,makeDemo,makeVilla,configure} from '
 import {archive} from './archive.js'
 import {totals} from './pricing.js'
 import {customerHtml} from './pack.js'
+import {openLightbox} from './lightbox.js'
 import './main.css'
 
 const root=document.querySelector('#app')
@@ -69,7 +70,7 @@ function changed(){
   timer=setTimeout(()=>flush().catch(e=>toast(e.message)),210)
 }
 function home(target,p,level,callbacks){
-  return experience(target,p,{atelier,changed,toast,go,quote:()=>totals(p,catalog),floor:level,onFloor:id=>floor=id,...callbacks})
+  return experience(target,p,{atelier,photos:openLightbox,changed,toast,go,quote:()=>totals(p,catalog),floor:level,onFloor:id=>floor=id,...callbacks})
 }
 function go(next,prepared){
   destroy?.();destroy=null
@@ -224,7 +225,7 @@ async function library(){
 }
 function share(){
   modal('导出客户演示',`<p>生成一份可以离线打开的交互式网页，保留当前的设备状态、软装配色、楼层、房间和场景名称。客户可在浏览器里自行试用。</p>
-    <p>客户称呼、档案、需求原文、参考图、原始户型图和报价均不随演示导出。请先检查您填写的房间和场景名称。</p>
+    <p>客户称呼、档案、需求原文、参考图、原始户型图和报价均不随演示导出。请先检查楼层、房间和自定义场景名称。放映时临时导入的对比照片不会导出。</p>
     <div class="fh-foot"><button class="fh-btn primary" id="download">${icon('Download',17)}下载离线网页</button></div>`)
   $('#download').onclick=()=>{
     try{

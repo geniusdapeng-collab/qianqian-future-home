@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {inlay,slabFace,woodFace,gardenTexture,landscape} from './surfaces.js'
 import {ceilingFixture} from './ceiling.js'
-import {catalog,exterior,extent,clamp} from './model.js'
+import {catalog,clamp} from './model.js'
+import {partitions} from './partitions.js'
 
 const pi=Math.PI
 const white='#f9f4e9', coal='#38403c', taupe='#ac917a'
@@ -74,39 +75,6 @@ function radial(inner,outer){
   return texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,1,64,64,64)
     g.addColorStop(0,inner);g.addColorStop(1,outer);c.fillStyle=g;c.fillRect(0,0,128,128)
-  })
-}
-// Find common spans so the two rooms have aligned wall openings.
-function partitions(r,rooms,side){
-  const a=extent([r]), ns='NS'.includes(side)
-  const len=ns?r.w:r.d, mid=ns?r.x:r.z, links=[]
-  for(const other of rooms){
-    if(other===r)continue
-    const b=extent([other])
-    if(Math.abs(({N:a.z1-b.z2,S:a.z2-b.z1,W:a.x1-b.x2,E:a.x2-b.x1})[side])>.055)continue
-    const l=(ns?Math.max(a.x1,b.x1):Math.max(a.z1,b.z1))-mid
-    const h=(ns?Math.min(a.x2,b.x2):Math.min(a.z2,b.z2))-mid
-    if(h-l>.05)links.push({l,h,other})
-  }
-  const far=exterior(r,rooms)
-  const spans=[]
-  let end=-len/2
-  for(const link of links.sort((a,b)=>a.l-b.l)){
-    if(end<link.l-.01)spans.push({l:end,h:link.l})
-    spans.push(link)
-    end=link.h
-  }
-  if(end<len/2-.01)spans.push({l:end,h:len/2})
-  return spans.map(s=>{
-    const pair=[r.type,s.other?.type],publics=['entry','living','dining']
-    const both=pair.every(k=>publics.includes(k))
-    const bed=pair.includes('bedroom')&&(r.type==='bedroom'?r:s.other)
-    const hasHall=bed&&rooms.some(o=>o.type==='entry'&&
-      Math.abs(o.x-bed.x)<(o.w+bed.w)/2+.01&&Math.abs(o.z-bed.z)<(o.d+bed.d)/2+.01)
-    const door=s.other&&!(pair.includes('living')&&hasHall)&&s.h-s.l>.92&&
-      (pair.some(k=>publics.includes(k))||!rooms.some(o=>publics.includes(o.type)))
-    const window=!s.other&&far.includes(side)&&r.type!=='entry'&&s.h-s.l>1.18
-    return {...s,door,window,both}
   })
 }
 // The indoor camera casts each ray at a common spherical panorama. The
@@ -300,7 +268,7 @@ function doorway(part,c,gap,offset,sgn,tall,depth,updaters,wood){
   box(door,0,h/2,-sgn*.041,w*.961,h*.976,.012,paint)
   box(door,w*.336,h*.46,-sgn*.058,.037,.132,.039,brass)
   box(door,w*.269,h*.469,-sgn*.097,.14,.022,.02,brass)
-  updaters.push(view=>{door.visible=view.indoor})
+  updaters.push(view=>{door.visible=view.indoor&&!view.walking})
 }
 function framedArt(wall,width,mid,depth,sgn,height,p,updaters){
   const g=new T.Group()
@@ -330,11 +298,11 @@ function shell(g,r,rooms,devices,updaters,height,palette){
     wall.position.set(ns?0:sgn*r.w/2,0,ns?sgn*r.d/2:0)
     if(!ns){wall.rotation.y=-pi/2;wall.scale.z=-1}
     const spanPieces=partitions(r,rooms,side)
-    for(const {l,h,other,door,window,both} of spanPieces){
+    for(const {l,h,other,door,window,both,c,gap} of spanPieces){
       const linked=!!other
       const part=new T.Group()
       wall.add(part)
-      const mid=(l+h)/2, width=h-l, depth=linked?.08:.16, offset=-sgn*depth/2
+      const depth=linked?.08:.16, offset=-sgn*depth/2
       const tall=linked?1.39:2.29
       const bar=(x,y,z,w,height,d,color,casts)=>box(part,x,y,z,w,height,d,color,casts)
       function chunk(lo,hi){
@@ -350,8 +318,6 @@ function shell(g,r,rooms,devices,updaters,height,palette){
         bar(x,.057,-sgn*depth,w,.085,.025,wood)
       }
       if(door||window){
-        const gap=window?Math.min(4,width*.73):both?width:Math.min(.97,width-.18)
-        const c=door&&!both&&width>2.85?mid+.25*width:mid
         const a=c-gap/2,b=c+gap/2
         chunk(l,a);chunk(b,h)
         if(window){
@@ -479,7 +445,7 @@ export function buildRoom(project,r,furnish){
   box(g,0,-.19,0,r.w,.35,r.d,'#635b4f',true)
   box(g,0,-.09,0,r.w+.003,.16,r.d+.003,'#d3cbbd')
   const floor=new T.MeshStandardMaterial({map:floorMap(r,project.palette),roughness:.49})
-  plane(g,0,0,0,r.w,r.d,floor)
+  plane(g,0,0,0,r.w,r.d,floor).name='floor'
   furnish(g,r,project.palette)
   const furniture=g.getObjectByName('furniture')
   if(project.atlas&&furniture){

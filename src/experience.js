@@ -8,6 +8,7 @@ import {story} from './story.js'
 import {playback} from './playback.js'
 import {routeLayer} from './route.js'
 import './route.css'
+import {present} from './presentation.js'
 
 const tool=(a,i,t)=>`<button class="vt" data-act="${a}" title="${t}" aria-label="${t}">${icon(i,19)}</button>`
 const pressed=(el,yes)=>el?.setAttribute('aria-pressed',yes?'true':'false')
@@ -28,12 +29,12 @@ function controls(d,index){
     </div>${slider}</div>`
 }
 
-export function experience(container,p,{guest=false,atelier,changed,toast,quote,go,floor,onFloor,onReady,onFailure}){
+export function experience(container,p,{guest=false,atelier,photos,changed,toast,quote,go,floor,onFloor,onReady,onFailure}){
   const root=document.createElement('div')
   root.className='experience'+(guest?' guest':'')
   container.replaceChildren(root)
   p.decor=decorFor(p)
-  let refreshAtelier,shownDecor=p.decor,guide,narrate=true,ready=false
+  let stopFilm,refreshAtelier,shownDecor=p.decor,guide,narrate=true,ready=false
   const multi=p.floors.length>1
   let level=floor||p.floors[0].id,ceiling=false,stack=false
   const first=id=>(p.rooms.find(r=>r.floor===id&&r.type==='living')||p.rooms.find(r=>r.floor===id)).id
@@ -71,7 +72,7 @@ export function experience(container,p,{guest=false,atelier,changed,toast,quote,
     <div class="scene-tray"><button data-act="guide" aria-pressed="true" title="已开启场景讲解，点击改为直接切换">${icon('Play',15)}<span>语音讲解</span></button><div class="scene-list"></div></div>
   </section>
   <aside class="room-panel">
-    <div class="panel-top"><div class="panel-heading"><b>空间控制</b>${guest?'':'<button data-act="atelier" title="软装搭配">'+icon('Sparkles',15)+'软装搭配</button>'}<small><i></i> 模拟演示</small></div>
+    <div class="panel-top"><div class="panel-heading"><b>空间控制</b>${guest?'':'<button data-act="atelier" title="软装搭配">'+icon('Sparkles',15)+'软装搭配</button>'}<button data-act="present" disabled title="按本层户型放映模拟方案">${icon('Play',14)}方案放映</button></div>
       <div class="room-options">
         <label>${icon('Sofa',20)}<span></span>${icon('ChevronDown',16)}
           <select aria-label="切换空间">${p.rooms.map(r=>`<option value="${r.id}">${esc(roomLabel(r))}</option>`).join('')}</select>
@@ -162,7 +163,7 @@ export function experience(container,p,{guest=false,atelier,changed,toast,quote,
     root.classList.toggle('dim',daylight<.41)
     find('.generating')?.remove()
     root.style.setProperty('--night',String(Math.max(0,(.82-daylight)*1.24)))
-    if(!ready){ready=true;onReady?.()}
+    if(!ready){ready=true;find('[data-act=present]').disabled=false;onReady?.()}
     if(guide){
       if(!indoor)guide.routeLayer.projectLinks(rooms,places)
       return
@@ -472,7 +473,7 @@ export function experience(container,p,{guest=false,atelier,changed,toast,quote,
     b.setAttribute('aria-label',b.title)
   }
   function keydown(e){
-    if(e.key!=='Escape'||root.querySelector('dialog[open]'))return
+    if(stopFilm||e.key!=='Escape'||root.querySelector('dialog[open]'))return
     if(guide)guide.exit()
     else if(immersive)maximize()
     else if(refreshAtelier)find('[data-at=close]').click()
@@ -494,6 +495,13 @@ export function experience(container,p,{guest=false,atelier,changed,toast,quote,
     if(scene)return (narrate?startGuide:setScene)(scenes(p).find(s=>s.id===scene))
     if(point||act==='switch')return toggleDevice(point||b.closest('[data-device]').dataset.device,!!point)
     switch(act){
+      case 'present':
+        if(!world||refreshAtelier||stopFilm)return
+        stopFilm=present(world,p,{guest,photos,level,selected,toast,exit(){
+          stopFilm=null
+          b.focus({preventScroll:true})
+        }})
+        break
       case 'guide':
         narrate=!narrate
         pressed(b,narrate)
@@ -543,6 +551,7 @@ export function experience(container,p,{guest=false,atelier,changed,toast,quote,
     toast(error.message)
   }
   return ()=>{
+    stopFilm?.()
     guide?.destroy()
     clearTimeout(noticeTimer);window.removeEventListener('keydown',keydown)
     if(refreshAtelier)document.querySelector('.appbar')?.removeAttribute('inert')

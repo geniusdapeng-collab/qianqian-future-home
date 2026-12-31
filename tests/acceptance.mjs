@@ -8,7 +8,7 @@ import {access} from 'node:fs/promises'
 const cwd=fileURLToPath(new URL('../',import.meta.url))
 const suites=['browser','intake.browser','indoor.browser','capacity.browser','decor.browser',
   'villa-decor.browser','snapshot.browser','tour-panel.browser','playback.browser',
-  'engine.browser','engine.preview','engine.integration']
+  'engine.browser','engine.preview','engine.integration','lightbox.browser','presentation.browser']
 await access(new URL('../dist/index.html',import.meta.url))
 const listener=createServer()
 listener.listen(0,'127.0.0.1')
