@@ -1,17 +1,9 @@
-import {catalog,clamp,deviceStatus,scenes} from './model.js'
+import {catalog,clamp,deviceStatus,scenes,validSetting as valid} from './model.js'
 import {story} from './story.js'
 import {ease} from './journey.js'
 
 const daylightByHour=new Map([[8,1],[12,.95],[17,.89],[18,.59],[21,.095],[23,.028]])
 export const daylightForHour=hour=>daylightByHour.get(Number(hour))??.75
-
-function valid(kind,value){
-  if(!Number.isInteger(value))return false
-  const mode=catalog[kind].mode
-  if(mode==='temperature')return value===0||value>=16&&value<=30
-  if(mode==='switch')return value===0||value===1
-  return value>=0&&value<=100
-}
 
 // Only pass scene inputs through. In particular, never spread the sales
 // project into a guest preview or ask a guest device for its point number.
@@ -28,7 +20,7 @@ function inputs(p,issues){
     }else devices.set(d.id,d)
   }
   const controls=Array.from(devices.values(),({id,kind,roomId,value})=>({id,kind,roomId,value}))
-  const project={floors,rooms,devices:controls,comfort:p.comfort||{temp:25,brightness:80},custom:p.custom||[]}
+  const project={floors,rooms,devices:controls,comfort:p.comfort||{temp:25,brightness:80},custom:p.custom||[],overrides:p.overrides}
   return {project,devices}
 }
 

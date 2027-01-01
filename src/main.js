@@ -12,12 +12,15 @@ import {archive} from './archive.js'
 import {totals,pointNumbers,pointCode} from './pricing.js'
 import {customerHtml} from './pack.js'
 import {openLightbox} from './lightbox.js'
+import {decisions} from './decisions.js'
+import {newVersion,tuning} from './tuning.js'
+import {pruneCommission} from './commission.js'
 import './main.css'
 
 const root=document.querySelector('#app')
 const pages={home:['Box','空间体验'],plan:['MapPin','安装点位'],list:['List','设备清单'],quote:['ReceiptText','项目报价']}
 root.innerHTML=`<header class="appbar"><div class="brand-set">${logo}<span></span><button id="library" title="方案库">${icon('FolderOpen',17)}<span>方案库</span>${icon('ChevronDown',14)}</button></div>
-  <nav>${Object.entries(pages).map(([id,[i,label]])=>`<button data-page="${id}">${icon(i,17)}${label}</button>`).join('')}</nav>
+  <nav>${Object.entries(pages).map(([id,[i,label]])=>`<button data-page="${id}">${icon(i,17)}${label}</button>`).join('')}<button id="decide">${icon('Waypoints',17)}家庭方案</button></nav>
   <div class="top-actions">
     <button id="new" class="fh-btn" title="新建方案">${icon('Plus',17)}<span>新建</span></button>
     <button id="edit" class="fh-btn" title="编辑方案">${icon('SquarePen',16)}<span>编辑方案</span></button>
@@ -30,6 +33,7 @@ const $=s=>document.querySelector(s)
 const stage=$('#stage'),pop=$('#pop')
 let project,db,destroy,page='home',timer,toastTimer,floor,dirty=false,serial=0,generating=false
 const pending=new Set()
+const pricing={totals,pointNumbers,pointCode}
 function toast(message){
   let el=$('#toast')
   const dialog=document.querySelector('dialog[open]')
@@ -52,9 +56,10 @@ async function flush(){
   clearTimeout(timer)
   if(!dirty)return Promise.all(pending)
   if(!db){warning('临时体验 · 存储不可用，关闭后修改会丢失');return}
-  dirty=false
   const current=project,n=serial
+  if(current.commission)current.commission=pruneCommission(current)
   const job=db.write(current)
+  dirty=false
   pending.add(job)
   try{
     await job
@@ -69,9 +74,42 @@ function changed(){
   clearTimeout(timer)
   timer=setTimeout(()=>flush().catch(e=>toast(e.message)),210)
 }
+async function persist(next){
+  if(!db)throw Error('存储不可用，请先允许此站点使用本机存储')
+  const job=db.write(next)
+  pending.add(job)
+  try{await job;return next}finally{pending.delete(job)}
+}
+async function storeCopy(source,title){
+  await flush()
+  return persist(newVersion(source,title))
+}
+function openCopy(copy){
+  activate(copy)
+  toast('已另存并打开「'+copy.title+'」，原方案保留在方案库中')
+}
+function decide(start={}){
+  const source=project
+  decisions(source,{...start,pricing,storeCopy,openCopy,
+    async list(){
+      await flush()
+      if(!db)return [source]
+      const all=await db.all()
+      return [source,...all.filter(item=>item.id!==source.id)]
+    },
+    async commit(next,key){
+      if(source!==project||next.id!==source.id||dirty)throw Error('原方案已变化，请重新打开后再保存')
+      const snapshot=structuredClone(source)
+      snapshot[key]=structuredClone(next[key])
+      await persist(snapshot)
+      // Keep existing geometry and device references held by the active view.
+      Object.assign(source,{[key]:snapshot[key],revision:snapshot.revision,updated:snapshot.updated})
+    }
+  }).catch(e=>toast('无法打开家庭方案 · '+e.message))
+}
 function home(target,p,level,callbacks){
   return experience(target,p,{atelier,photos:openLightbox,changed,toast,go,quote:()=>totals(p,catalog),
-    pricing:{totals,pointNumbers,pointCode},floor:level,onFloor:id=>floor=id,...callbacks})
+    pricing,editTrial:()=>tuning(p,{storeCopy,openCopy,decide}),floor:level,onFloor:id=>floor=id,...callbacks})
 }
 function go(next,prepared){
   destroy?.();destroy=null
@@ -130,6 +168,7 @@ async function prepare(draft,original,engine){
   engine.update({stage:1,detail:'正在构建 '+draft.floors.length+' 层、'+draft.rooms.length+' 个空间'})
   await nextPaint()
   const p=configure(structuredClone(draft),original)
+  if(p.commission)p.commission=pruneCommission(p)
   const styles=new Set(p.rooms.map(r=>decorName(p,r)))
   engine.update({stage:2,project:p,detail:'搭配家具与材质 · '+[...styles].join('、')})
   await finishesReady
@@ -219,7 +258,7 @@ async function library(){
   }
   $('#copy').onclick=async()=>{
     if(!db){toast('浏览器存储不可用');return}
-    const copy={...structuredClone(project),id:crypto.randomUUID(),revision:0,title:project.title.slice(0,34)+' · 副本'}
+    const copy=newVersion(project,project.title.slice(0,34)+' · 副本')
     try{await db.write(copy);pop.close();activate(copy);toast('已另存为独立方案')}catch(e){toast(e.message)}
   }
   $('#new-plan').onclick=()=>{pop.close();edit(true).catch(e=>toast(e.message))}
@@ -257,8 +296,9 @@ async function start(){
     console.warn(e.message)
   }
   activate(project)
-  $('nav').onclick=e=>{const btn=e.target.closest('button');if(btn&&btn.dataset.page!==page)go(btn.dataset.page)}
+  $('nav').onclick=e=>{const btn=e.target.closest('button[data-page]');if(btn&&btn.dataset.page!==page)go(btn.dataset.page)}
   $('#library').onclick=()=>library().catch(e=>toast(e.message))
+  $('#decide').onclick=()=>decide()
   $('#new').onclick=()=>edit(true).catch(e=>toast(e.message))
   $('#edit').onclick=()=>edit(false).catch(e=>toast(e.message))
   $('#share').onclick=share

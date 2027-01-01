@@ -484,8 +484,9 @@ export function showOutput(container, page, project, { catalog, changed, go, toa
     const linked = project.custom?.filter(s => s.actions.some(a => a.id === d.id)) || []
     if (linked.length && !window.confirm('移除此设备将一并删除关联动作，空场景会被移除。继续移除？')) return
     preserveNumbers(project.devices)
-    undo = { d, index:project.devices.indexOf(d), exclusions:project.exclusions, custom:project.custom, scene:project.scene }
+    undo = { d, index:project.devices.indexOf(d), exclusions:project.exclusions, custom:project.custom, scene:project.scene, overrides:project.overrides }
     project.devices.splice(undo.index,1)
+    if (project.overrides) project.overrides = project.overrides.filter(a=>a.id!==d.id)
     project.exclusions = [...new Set([...(project.exclusions || []), d.roomId + ':' + d.kind])]
     if (linked.length) project.custom = project.custom.map(s => ({
       ...s, actions:s.actions.filter(a => a.id !== d.id)
@@ -514,9 +515,9 @@ export function showOutput(container, page, project, { catalog, changed, go, toa
         return render()
       }
       if (action==='undo' && undo) {
-        const {d,index,exclusions,custom,scene} = undo
+        const {d,index,exclusions,custom,scene,overrides} = undo
         project.devices.splice(index,0,d)
-        Object.assign(project,{exclusions,custom,scene})
+        Object.assign(project,{exclusions,custom,scene,overrides})
         undo = null
         pick(d.id)
         notify('已恢复点位')
