@@ -90,7 +90,9 @@ async function exercise(page,width,guest){
   }else{
     assert.match(await text('.run-cost'),/4,272.00.*13,182.00/)
     assert.match(await text('.run-list'),/P09.*已关闭.*已开启/)
+    assert.ok(await page.locator('button[data-phase=walk]').isEnabled())
   }
+  const roomTime=await text('.film-transport output')
   const bright=await pick('before')
   await shot('before')
   const dark=await pick('after')
@@ -113,9 +115,16 @@ async function exercise(page,width,guest){
   assert.ok(changed(dark,await pixels(page))<.003)
   await click('[data-scope=short]')
   assert.equal(await page.locator('.film-chapters button').count(),2)
+  // Render the end of the entrance before planning the next leg, as in
+  // uninterrupted playback. A light projected on the floor is not a cabinet.
+  if(!guest)await pick('after')
   await click(chapter(1))
-  await page.waitForSelector(film+'[data-phase=after]')
+  await page.waitForSelector(film+'[data-frame=room1][data-phase=after]')
   assert.match(await text('.run-heading'),guest?/影音室/:/客厅/)
+  if(!guest){
+    assert.ok(await page.locator('button[data-phase=walk]').isEnabled(),await text('.run-meta'))
+    assert.equal(await text('.film-transport output'),roomTime)
+  }
   assert.ok(changed(dark,await pixels(page))<.003)
   await shot('highlights')
   await click('[data-scope=all]')

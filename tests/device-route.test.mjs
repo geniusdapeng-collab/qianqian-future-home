@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {BoxGeometry,Group,Mesh} from 'three'
+import {BoxGeometry,Group,Mesh,PlaneGeometry} from 'three'
 import {makeDemo,makeVilla} from '../src/model.js'
 import {finishFor} from '../src/decor.js'
 import {furnish} from '../src/furnish.js'
@@ -98,6 +98,28 @@ test('非法设备坐标回退到房内停点，忽略其他楼层和未知目�
   const invalid=new Map([['b',{x:NaN,z:Infinity}],['ghost',{x:0,z:0}]])
   assert.deepEqual(planWalk(views,'a',order,invalid),planWalk(views,'a',order))
   assert.deepEqual(planWalk(views,'a',order,invalid).missed,['c','ghost'])
+})
+
+test('室内视角抬高灯光投影不占用通路，透明实体柜仍然挡路',()=>{
+  const a=room('hall'),b=room('living',4)
+  const media=new Group()
+  media.name='furnishing'
+  b.g.add(media)
+  const pool=new Mesh(new PlaneGeometry(.8,4))
+  pool.name='light-pool'
+  pool.position.set(-1.5,.045,0)
+  pool.rotation.x=-Math.PI/2
+  media.add(pool)
+  const route=()=>planWalk([a,b],'hall',['living'])
+  media.scale.y=.65
+  const expected=route()
+  assert.deepEqual(expected.reached,['hall','living'])
+  media.scale.y=1
+  assert.deepEqual(route(),expected)
+  const glass=cabinet(b,-1.67,0,.1,4)
+  glass.material.transparent=true
+  glass.material.opacity=.25
+  assert.deepEqual(route().missed,['living'])
 })
 
 test('两个样板户型逐间走到真实设备附近，起终点不越界',()=>{

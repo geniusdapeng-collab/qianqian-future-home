@@ -135,7 +135,10 @@ function obstacles(grid,views){
     g.updateMatrixWorld(true)
     function visit(node,prop){
       const inside=prop||node.name==='furniture'||node.name==='furnishing'
-      if(inside&&node.isMesh)project(grid,node,g.matrixWorld.elements[13])
+      // These overlays move with the display height of the media wall.
+      // Do not let a camera change open or close a physical passage.
+      const overlay=node.name==='light-pool'||node.name==='light-wash'||node.name==='contact-shadow'
+      if(inside&&node.isMesh&&!overlay)project(grid,node,g.matrixWorld.elements[13])
       for(const child of node.children)visit(child,inside)
     }
     visit(g,false)
