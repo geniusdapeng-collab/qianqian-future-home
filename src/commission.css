@@ -1,0 +1,74 @@
+[data-commission]{
+  container-type:inline-size;font-size:14px;line-height:1.52;color:#233e2e;
+  --cm-line:#dce4d8;--cm-muted:#566654;--cm-error:#973e1e
+}
+[data-commission] *{min-width:0;box-sizing:border-box}
+[data-commission] [hidden]{display:none!important}
+[data-commission] :is(p,small,summary,.cm-record,[data-read-summary]){color:var(--cm-muted);font-size:13px}
+[data-commission] p{margin:12px 0}
+[data-commission] small{display:block;font-size:12px;margin-top:2px}
+[data-commission] label,.cm-goal{display:grid;gap:4px;font-size:12px;color:var(--cm-muted)}
+[data-commission] :is(button,input,select){
+  font:inherit;color:#243b2c;border:1px solid #d5dfd1;background:white;border-radius:9px;
+  padding:8px 10px;min-height:39px;transition:background .15s,border-color .15s
+}
+[data-commission] :is(input,select){font-size:14px;width:100%;text-overflow:ellipsis}
+[data-commission] :is(button,select,summary){cursor:pointer}
+[data-commission] :is(input,button,select):not(:disabled):hover{border-color:#769273}
+[data-commission] button:not(:disabled):hover{background:#ecf3e8}
+[data-commission] button:not(:disabled):active{transform:translateY(1px)}
+[data-commission] :is(button,input,select):disabled{opacity:.53;cursor:not-allowed}
+[data-commission] :focus-visible{outline:2px solid #688845;outline-offset:2px}
+[data-commission] [aria-invalid=true]{border-color:#b75430}
+[data-commission] [data-commission-save]{background:#304f3e;color:white;border-color:#304f3e}
+[data-commission] [data-commission-save]:not(:disabled):hover{background:#1c3c28}
+.cm-head,.cm-tools,.cm-device{display:flex;gap:10px;align-items:center}
+.cm-head{background:#304f3e;border-radius:16px;color:white;padding:17px 20px;gap:20px}
+.cm-head>label{color:#e7f3d9;width:22%}
+.cm-head>div{flex:1}
+.cm-head b{font-size:16px}
+.cm-head progress{display:block;margin-top:9px;height:8px;width:100%;border:none;background:#ffffff30;border-radius:5px}
+.cm-head progress::-webkit-progress-bar{background:transparent}
+.cm-head progress::-webkit-progress-value{background:#d6ef9f;border-radius:5px}
+[data-commission-protocol]{padding:12px 15px;border:1px solid var(--cm-line);border-radius:12px;background:#fff}
+[data-commission-protocol] summary{font-weight:620;color:#37593c}
+[data-commission-protocol] summary:hover{color:#152919}
+.cm-bar{position:sticky;z-index:1;top:0;padding:13px 0;background:#f4f6f1}
+.cm-tools{flex-wrap:wrap;gap:8px}
+.cm-tools [data-search]{max-width:300px;flex:1}
+.cm-tools [data-filter]{width:124px;margin-right:auto}
+[data-commission-message]:not(:empty){margin-top:7px;font-size:13px;color:#335439}
+[data-commission-message][data-error=true],.cm-error,.cm-read[data-match=false]{color:var(--cm-error)}
+.cm-list{display:grid;gap:7px}
+[data-commission-row]{
+  display:grid;align-items:center;gap:7px 14px;grid-template-columns:minmax(190px,1.5fr) 1fr 110px 100px 1.4fr;
+  background:white;padding:13px 16px;border:1px solid var(--cm-line);border-radius:13px
+}
+.cm-device strong{background:#eaf0e4;color:#365139;border-radius:8px;padding:7px 8px;flex:none;font-size:13px}
+.cm-goal b{display:flex;align-items:center;min-height:39px;font-size:14px;color:#223d2d}
+[data-result-state=pass] [data-result]{background:#e7f5d7}
+[data-result-state=fail] [data-result]{background:#fff0df;color:#90380e}
+.cm-error,.cm-read,.cm-record{grid-column:1/-1;font-size:12px}
+.cm-record:empty,.cm-error:empty,.cm-empty:empty{display:none}
+.cm-read{background:#f5f7f2;border-radius:9px;padding:8px 11px}
+.cm-empty{text-align:center;padding:18px 0}
+@container (max-width:800px){
+  [data-commission-row]{grid-template-columns:1.5fr 1fr 110px 100px}
+  .cm-note{grid-column:1/-1}
+  .cm-head{gap:11px}
+  .cm-head b{font-size:14px}
+}
+@container (max-width:610px){
+  .cm-head{display:grid;grid-template-columns:1fr auto;padding:14px;align-items:end}
+  .cm-head>label{width:100%}
+  .cm-head>div{grid-column:1/-1;grid-row:2}
+  .cm-head b{font-size:13px}
+  [data-commission-row]{grid-template-columns:1.15fr 1fr;padding:12px;gap:8px}
+  .cm-device{gap:6px;align-items:start}
+  .cm-device strong{padding:4px}
+  .cm-goal b{min-height:auto}
+  .cm-bar .cm-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .cm-tools [data-filter]{width:100%}
+  .cm-bar{padding:9px 0}
+  [data-commission] button{padding:7px;font-size:13px}
+}

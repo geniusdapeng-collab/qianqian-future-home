@@ -29,7 +29,7 @@ function controls(d,index){
     </div>${slider}</div>`
 }
 
-export function experience(container,p,{guest=false,atelier,photos,changed,toast,quote,pricing,go,floor,onFloor,onReady,onFailure}){
+export function experience(container,p,{guest=false,atelier,photos,changed,toast,quote,pricing,go,floor,onFloor,onReady,onFailure,editTrial}){
   const guideName=hasNarration?'语音讲解':'字幕讲解'
   const root=document.createElement('div')
   root.className='experience'+(guest?' guest':'')
@@ -499,7 +499,7 @@ export function experience(container,p,{guest=false,atelier,photos,changed,toast
     switch(act){
       case 'present':
         if(!world||refreshAtelier||stopFilm)return
-        stopFilm=present(world,p,{guest,photos,level,selected,toast,pricing:guest?undefined:pricing,exit(){
+        stopFilm=present(world,p,{guest,photos,level,selected,toast,pricing:guest?undefined:pricing,editTrial,exit(){
           stopFilm=null
           b.focus({preventScroll:true})
         }})

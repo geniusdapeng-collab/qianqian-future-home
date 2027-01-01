@@ -3,6 +3,9 @@ voice-free/
 dist/
 .DS_Store
 .env*
+/mapping*.json
+/receipt*.json
+/安装验收*.csv
 *.log
 *.zip
 example/*.html

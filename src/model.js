@@ -183,6 +183,7 @@ export function configure(p,original){
   // Old custom actions must not silently start controlling the replacement room.
   const ids=new Set(devices.filter(d=>!stable||stable.has(d.roomId)).map(d=>d.id))
   p.custom=(p.custom||[]).map(s=>({...s,actions:s.actions.filter(a=>ids.has(a.id))})).filter(s=>s.actions.length)
+  if(p.overrides)p.overrides=sceneOverrides(p).filter(a=>ids.has(a.id))
   return p
 }
 function target(mode,r,d,c){
@@ -203,8 +204,36 @@ function target(mode,r,d,c){
   if(d.kind==='camera')return Number(mode==='away'||mode==='sleep')
   return 1
 }
+export function validSetting(kind,value){
+  if(!Object.hasOwn(catalog,kind)||!Number.isInteger(value))return false
+  const {mode}=catalog[kind]
+  if(mode==='temperature')return value===0||value>=16&&value<=30
+  if(mode==='switch')return value===0||value===1
+  return value>=0&&value<=100
+}
+export const adjustable=kind=>['light','spot','pendant','strip','night','curtain','ac','speaker','tv','air'].includes(kind)
+
+// Keep only the effective device settings. Member names and any other
+// annotations belong in the store archive, never in a shared simulation.
+export function sceneOverrides(p){
+  if(!Array.isArray(p.overrides)||!p.overrides.length)return []
+  const devices=new Map(p.devices.map(d=>[d.id,d.kind]))
+  const values=new Map()
+  for(const action of p.overrides){
+    const {scene,id,value}=action||{}
+    if(!presets.some(s=>s.id===scene)||typeof id!=='string')continue
+    const kind=devices.get(id)
+    if(adjustable(kind)&&validSetting(kind,value))values.set(scene+':'+id,{scene,id,value})
+  }
+  return [...values.values()]
+}
 export function scenes(p){
-  return [...presets.map(s=>({...s,actions:p.devices.map(d=>({id:d.id,value:target(s.id,p.rooms.find(r=>r.id===d.roomId),d,p.comfort)}))})),...p.custom]
+  const rooms=new Map(p.rooms.map(r=>[r.id,r]))
+  const settings=new Map(sceneOverrides(p).map(a=>[a.scene+':'+a.id,a.value]))
+  const defaults=presets.map(s=>({...s,actions:p.devices.map(d=>({
+    id:d.id,value:settings.get(s.id+':'+d.id)??target(s.id,rooms.get(d.roomId),d,p.comfort)
+  }))}))
+  return [...defaults,...(p.custom||[])]
 }
 export function apply(p,scene){
   const assignments=new Map(scene.actions.map(a=>[a.id,a.value]))
@@ -231,6 +260,7 @@ export function makeDemo(){
 // Customer exports never serialize the archive, original plan, images, prices, names of customers or interview text.
 export function guestCopy(p){
   const decor=decorFor(p)
+  const overrides=sceneOverrides(p)
   const {wood,accent,fabric,rug}=finishFor({palette:p.palette,decor:{scheme:'source',auto:decor.auto}})
   const {temp,brightness,warm,soft}=p.comfort
   return {
@@ -238,6 +268,7 @@ export function guestCopy(p){
     floors:p.floors.map(({id,name,height})=>({id,name,height})),
     rooms:p.rooms.map(({id,x,z,w,d,type,name,floor})=>({id,x,z,w,d,type,name,floor})),
     palette:{wood,accent,fabric,rug},decor,comfort:{temp,brightness,warm,soft},
+    ...(overrides.length?{overrides}:{}),
     devices:p.devices.map(({id,roomId,kind,u,v,height,value})=>({id,roomId,kind,u,v,height,value})),
     custom:p.custom.map(({id,name,hour,actions,icon})=>({
       id,name,hour,icon,actions:actions.map(({id,value})=>({id,value}))
