@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {catalog,clamp,extent} from './model.js'
 import {indoorView} from './journey.js'
+import {daylightForHour} from './scenario.js'
 import {finishFor} from './decor.js'
 import {shade} from './shade.js'
 import {atlas,gardenTexture} from './surfaces.js'
@@ -58,7 +59,7 @@ export function mountWorld(canvas,p,{select,labels,onError,onPerspective,control
   let indoor=false,preview=null,screening=null
   const view={...base}
   const values=new Map(p.devices.map(d=>[d,d.value]))
-  const lightFor=()=>({8:1,12:.95,17:.89,18:.59,21:.095,23:.028}[preview?.hour??p.hour]??.75)
+  const lightFor=()=>daylightForHour(preview?.hour??p.hour)
   let daylight=lightFor()
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   function repaint(){

@@ -1,11 +1,13 @@
 import narration from '../assets/narration.mp3'
 
+export const hasNarration=Boolean(narration)
+
 // One source per cue. Starting the next shot only after the current one
 // finishes prevents a slow GPU or a skipped frame from swallowing a line.
 export function playback(steps,{show,update,finish,exit}){
   let context,buffer,node,gain,frame,timeout,clock,base=0,offset=0
-  let loading=true,paused=false,muted=false,ended=false,closed=false,index=0
-  let voice='loading'
+  let loading=hasNarration,paused=false,muted=false,ended=false,closed=false,index=0
+  let voice=hasNarration?'loading':'silent'
   function paint(){
     update({index,paused,muted,ended,voice,progress:ended?1:offset/steps[index].seconds})
   }
@@ -84,6 +86,7 @@ export function playback(steps,{show,update,finish,exit}){
         paused=true;stop();paint();break
       case 'resume':paused=false;play();break
       case 'mute':case 'unmute':
+        if(!hasNarration)break
         muted=action==='mute'
         if(gain)gain.gain.value=muted?0:1
         paint();break
@@ -127,6 +130,6 @@ export function playback(steps,{show,update,finish,exit}){
   }
   document.addEventListener('visibilitychange',visibility)
   seek(0)
-  prepare()
+  if(hasNarration)prepare()
   return {control,destroy}
 }

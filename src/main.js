@@ -9,7 +9,7 @@ import {mountEngine} from './engine.js'
 import {showOutput} from './outputs.js'
 import {apply,scenes,catalog,naturalPalette,makeDemo,makeVilla,configure} from './model.js'
 import {archive} from './archive.js'
-import {totals} from './pricing.js'
+import {totals,pointNumbers,pointCode} from './pricing.js'
 import {customerHtml} from './pack.js'
 import {openLightbox} from './lightbox.js'
 import './main.css'
@@ -70,7 +70,8 @@ function changed(){
   timer=setTimeout(()=>flush().catch(e=>toast(e.message)),210)
 }
 function home(target,p,level,callbacks){
-  return experience(target,p,{atelier,photos:openLightbox,changed,toast,go,quote:()=>totals(p,catalog),floor:level,onFloor:id=>floor=id,...callbacks})
+  return experience(target,p,{atelier,photos:openLightbox,changed,toast,go,quote:()=>totals(p,catalog),
+    pricing:{totals,pointNumbers,pointCode},floor:level,onFloor:id=>floor=id,...callbacks})
 }
 function go(next,prepared){
   destroy?.();destroy=null
