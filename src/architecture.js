@@ -170,6 +170,7 @@ function mediaWall(group,dev,updaters,p,height,warm){
   const lightWash=new T.MeshBasicMaterial({map:radial(warm?'#ffad53':'#91e0ff','#ffffff00'),transparent:true,depthWrite:false,blending:T.AdditiveBlending})
   const line=(x,y,z,width,height)=>{
     const plane=mesh(back,new T.PlaneGeometry(width,height),lightWash,x,y,z)
+    plane.name='light-wash'
     plane.raycast=()=>undefined
   }
   for(const sign of [-1,1]){
@@ -220,7 +221,7 @@ function mediaWall(group,dev,updaters,p,height,warm){
   line(0,h-.077,.133,3.46,.41)
   const strips=dev.filter(d=>d.kind==='strip')
   const ledPool=new T.MeshBasicMaterial({map:radial(warm?'#ffac52':'#b4eeff','#ffae5a00'),transparent:true,depthWrite:false,blending:T.AdditiveBlending})
-  plane(back,0,.045,.25,3.62,1.07,ledPool)
+  plane(back,0,.045,.25,3.62,1.07,ledPool).name='light-pool'
   const gold=new T.Color(warm?'#ffdda0':'#e4faff')
   updaters.push(({value,daylight,indoor,top})=>{
     back.scale.y=indoor?1:Math.min(1,(top?1.74:1.94)/h)

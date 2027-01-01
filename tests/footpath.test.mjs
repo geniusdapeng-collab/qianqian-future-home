@@ -4,7 +4,7 @@ import {Box3,BoxGeometry,Group,Matrix4,Mesh,Triangle,Vector3} from 'three'
 import {makeDemo,makeVilla} from '../src/model.js'
 import {finishFor} from '../src/decor.js'
 import {furnish} from '../src/furnish.js'
-import {planWalk} from '../src/footpath.js'
+import {planWalk} from '../src/device-route.js'
 
 function view(r,p){
   const g=new Group()

@@ -1,7 +1,8 @@
 import {icon,esc} from './icons.js'
 import {clamp} from './model.js'
 import {decorName} from './decor.js'
-import {chapters,shot,times,region,zones} from './journey.js'
+import {chapters as original,shot,times,region,zones} from './journey.js'
+import {rehearsal,timing,filmText,stamp} from './rehearsal.js'
 import {screeningRoom} from './screen.js'
 import {recordShow,recordingType} from './recording.js'
 import './presentation.css'
@@ -15,28 +16,30 @@ const ticks=(key,words)=>words.map((w,i)=>'<button data-set="'+key+'" data-v="'+
 const legend=items=>items.map(({color,label})=>'<span><i style="background:'+color+'"></i>'+esc(label)+'</span>').join('')
 const pressed=(b,value)=>b.setAttribute('aria-pressed',String(value))
 function markup(p,guest){
-  return '<header class="film-head"><span>'+icon('Clapperboard',21)+'方案放映</span>'+
+  return '<header class="film-head"><div class="film-modes" role="group" aria-label="放映内容">'+
+    '<button data-film="tour" aria-pressed="true">'+icon('Clapperboard',17)+'空间漫游</button>'+
+    '<button data-film="try" aria-pressed="false">'+icon('Waypoints',17)+'联动试演</button></div>'+
     '<strong>'+esc(guest?'我的未来家':p.title)+'</strong>'+
     '<select aria-label="放映楼层">'+options(p.floors)+'</select>'+
-    (guest?'':'<button data-film="photos">'+icon('Copy',16)+'对比照片</button>'+
+    (guest?'':'<button data-film="photos" aria-label="对比照片">'+icon('Copy',16)+'对比照片</button>'+
     '<button data-film="record" title="从头录制本层的 1080p 静音画面">'+icon('Download',16)+'录制全片</button>')+
     '<button data-film="close" aria-label="退出放映">'+icon('X',18)+'<span>退出</span></button></header>'+
     '<div class="film-view"><div class="film-image"></div>'+
     '<div class="film-cut" hidden><i>'+icon('ChevronsUpDown',21)+'</i>'+range('split','白模显示比例')+'</div>'+
-    '<span class="film-badge"></span><div class="film-tools">'+actions('out','缩小','Minus')+
+    '<span class="film-badge"></span><span class="run-pin" hidden></span>'+
+    '<div class="run-overlay" hidden><small></small><b></b></div><div class="film-tools">'+actions('out','缩小','Minus')+
     actions('in','放大','Plus')+actions('reset','恢复机位','RotateCcw')+'</div>'+
     '<div class="film-wait" role="status">正在准备三维画面…</div></div>'+
     '<aside class="film-side"><div class="film-index"></div><h2></h2>'+
     '<div class="film-caption" aria-live="polite"></div>'+
-    '<div class="film-controls"></div><div class="film-note"></div></aside>'+
+    '<div class="film-controls"></div><div class="film-note"></div><div class="run-panel" hidden></div></aside>'+
     '<footer class="film-footer"><div class="film-transport">'+actions('restart','从头放映','RotateCcw')+
     actions('prev','上一章','ArrowLeft')+actions('play','播放','Play')+actions('next','下一章','ArrowUpRight')+
     range('time','本章进度')+'<output></output></div><div class="film-chapters" aria-label="放映章节">'+
-    chapters.map(([id,name],i)=>'<button data-chapter="'+id+'"><span>'+num(i+1)+'</span>'+name+'</button>').join('')+
     '</div></footer><div role="alert" class="film-alert" hidden></div>'
 }
 
-export function present(world,p,{level,selected,guest,photos,exit,toast}){
+export function present(world,p,{level,selected,guest,photos,exit,toast,pricing}){
   const dialog=document.createElement('dialog')
   dialog.className='film'
   dialog.setAttribute('aria-label','方案放映')
@@ -45,7 +48,9 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   const all=s=>[...dialog.querySelectorAll(s)]
   const button=id=>find('[data-film="'+id+'"]')
   const knob=id=>find('[data-knob="'+id+'"]')
-  const chaptersUI=all('[data-chapter]')
+  let chapters=original,chaptersUI,trial,clock,locate,frame,stampText,saved,clip=false
+  let from='away',target='home',short=false
+  const panel=find('.run-panel'),overlay=find('.run-overlay'),pin=find('.run-pin')
   const controls=find('.film-controls'),floor=find('select'),time=knob('time')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
   const controller=new AbortController()
@@ -55,7 +60,7 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   let index=0,progress=0,previous,playing=!reduced,finished=false,closed=false,firstPerson=false
   let state={},timer,recording=false,canRecord=false,ready=false
   const id=()=>chapters[index][0]
-  const duration=()=>id()==='walk'?clamp(Math.ceil(plan.length/1.05),6,36):chapters[index][2]
+  const duration=()=>trial?clock.duration:id()==='walk'?clamp(Math.ceil(plan.length/1.05),6,36):chapters[index][2]
   const findRoom=id=>plan.rooms.find(r=>r.id===id)
   const nameKey=key=>plan.route[key].map(id=>findRoom(id).name).join(' → ')
   function message(text){
@@ -89,6 +94,53 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     button('next').disabled=index===chapters.length-1||recording
     dialog.dataset.playing=String(playing)
   }
+  function modes(){
+    const active=!!trial
+    dialog.classList.toggle('rehearsing',active)
+    pressed(button('try'),active)
+    pressed(button('tour'),!active)
+    panel.hidden=overlay.hidden=!active
+    if(!active){
+      panel.replaceChildren()
+      delete dialog.dataset.phase
+    }
+    pin.hidden=true
+    floor.hidden=active
+    if(!guest){
+      button('photos').hidden=active
+      const record=button('record')
+      record.disabled=!canRecord||active&&!trial.total
+      record.innerHTML=icon('Download',16)+(active?'录制联动':'录制全片')
+      if(canRecord)record.title=active?'录制本次试演，带模拟字幕。超过 8 间时仅录当前房间。':'从头录制本层的 1080p 静音画面'
+      if(active&&trial.legs.length>8)record.innerHTML=icon('Download',16)+'录制本间'
+    }
+    const strip=find('.film-chapters')
+    strip.innerHTML=chapters.map(([id,name],i)=>'<button data-chapter="'+id+'"><span>'+num(i+1)+'</span>'+esc(name)+'</button>').join('')
+    chaptersUI=all('[data-chapter]')
+    for(const el of all('.film-transport button,.film-transport input'))el.disabled=active&&!trial.total
+    for(const [key,caption] of [['restart',active?'从头试演':'从头放映'],['prev',active?'上一间':'上一章'],['next',active?'下一间':'下一章']]){
+      button(key).title=caption
+      button(key).setAttribute('aria-label',caption)
+    }
+    time.setAttribute('aria-label',active?'本间进度':'本章进度')
+  }
+  function rehearse(){
+    pause()
+    if(!trial)saved={index,progress,focus:plan.journey.focus.id}
+    trial=rehearsal(p,{from,target,guest,quote:pricing,short})
+    chapters=trial.legs.length?trial.legs.map(({label},i)=>['room'+i,label]):[['empty','暂无动作']]
+    modes()
+    chapter(0)
+    if(trial.changed&&!reduced)play()
+  }
+  function tour(){
+    pause()
+    trial=null
+    chapters=original
+    modes()
+    plan=screen.setFloor(floor.value,saved.focus)
+    chapter(saved.index,saved.progress)
+  }
   function pause(){
     playing=false
     previous=undefined
@@ -103,7 +155,7 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     const {rooms,route,journey,length}=plan
     dialog.dataset.chapter=key
     find('.film-index').textContent='第 '+num(index+1)+' 章　/　'+num(chapters.length)
-    find('h2').textContent=title
+    find('.film-side>h2').textContent=title
     let caption='',tools='',note=''
     const choice='<label>查看空间<select aria-label="放映空间">'+options(rooms)+'</select></label>'
     const white='<div class="film-switch">'+ticks('white',['材质','白模'])+'</div>'
@@ -146,6 +198,9 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     find('.film-note').textContent=note
     const pick=controls.querySelector('select')
     if(pick)pick.value=(key==='walk'||key==='plan'?journey.focus:room).id
+    mark()
+  }
+  function mark(){
     chaptersUI.forEach((el,i)=>{
       if(i===index)el.setAttribute('aria-current','step')
       else el.removeAttribute('aria-current')
@@ -156,12 +211,29 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   }
   function seek(t){
     progress=clamp(t,0,1)
-    state=shot(id(),progress)
-    finished=index===chapters.length-1&&progress===1
+    if(trial){
+      frame=clock.sample(progress)
+      const simulation=trial.at(index,frame.t)
+      const key=frame.walking?'walk':'inside'
+      state={...shot(key,frame.position),id:key,light:1-simulation.daylight,white:0,simulation}
+    }else state=shot(id(),progress)
+    finished=(clip||index===chapters.length-1)&&progress===1
     repaint()
   }
   function chapter(next,t=0){
-    index=next;previous=undefined;firstPerson=false
+    index=next;previous=undefined;firstPerson=false;locate=null;pin.hidden=true
+    if(trial){
+      const leg=trial.legs[index]
+      room=leg?.room||p.rooms.find(r=>r.floor===floor.value)
+      plan=screen.setFloor(room.floor,room.id,leg||{route:()=>({path:[],reached:[],missed:[]})})
+      clock=timing(leg||{step:{changed:0}},plan.length)
+      dialog.dataset.chapter=id()
+      panel.innerHTML=trial.panel(index)
+      find('.film-side').scrollTop=0
+      find('.film-cut').hidden=true
+      reset();seek(t);mark()
+      return
+    }
     const {journey}=plan
     room=id()==='quiet'?journey.quiet:id()==='light'?journey.meal:journey.focus
     reset();seek(t);display()
@@ -169,6 +241,33 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   function setPlan(target){
     plan=screen.setFloor(floor.value,target)
     chapter(index,progress)
+  }
+  function syncTrial(output){
+    const leg=trial.legs[index]
+    const item=leg?.step.items.find(d=>d.id===locate)
+    dialog.dataset.phase=frame.phase
+    for(const b of all('[data-phase]'))pressed(b,b.dataset.phase===frame.phase)
+    for(const b of all('[data-locate]'))pressed(b,b.dataset.locate===locate)
+    const dot=output.pin
+    pin.hidden=!dot||Math.abs(dot.x)>.98||Math.abs(dot.y)>.98
+    if(!pin.hidden){
+      pin.style.left=50*(1+dot.x)+'%'
+      pin.style.top=50*(1-dot.y)+'%'
+    }
+    const label=item?'设备位置 · '+item.name+(item.point?' · '+item.point:''):
+      frame.walking?'跟随 · '+output.active.name:leg?leg.label+' · '+({before:'联动前',change:'调整中',after:'联动后'}[frame.phase]):'暂无动作'
+    const badge=find('.film-badge')
+    if(badge.textContent!==label)badge.textContent=label
+    overlay.hidden=!leg||recording
+    if(leg){
+      stampText=filmText(trial,index,frame)
+      const text=item?item.name+' · '+(item.changed?item.fromText+' → '+item.toText:'保持'+item.toText):
+        frame.walking?'前往'+leg.room.name+' · '+leg.step.changed+' 台设备将调整':stampText.detail
+      const head='模拟  /  '+trial.fromName+' → '+trial.name
+      if(overlay.firstElementChild.textContent!==head)overlay.firstElementChild.textContent=head
+      if(overlay.lastElementChild.textContent!==text)overlay.lastElementChild.textContent=text
+    }
+    syncTime()
   }
   function sync(current){
     const key=id()
@@ -189,20 +288,31 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
       pressed(button('eyes'),firstPerson)
       pressed(button('follow'),!firstPerson)
     }
+    syncTime()
+  }
+  function syncTime(){
     time.value=progress*1000
-    const text=num(Math.floor(progress*duration()))+' / '+num(Math.ceil(duration()))+' 秒'
+    const seconds=Math.ceil(duration())
+    const text=num(progress===1?seconds:Math.floor(progress*duration()))+' / '+num(seconds)+' 秒'
     if(find('output').textContent!==text)find('output').textContent=text
-    dialog.dataset.frame=key
+    dialog.dataset.frame=id()
   }
   function recordingUI(started){
     recording=started
     outputSize=started?(canvas.clientWidth>=canvas.clientHeight?{width:1920,height:1080}:{width:1080,height:1920}):null
     const record=button('record')
-    record.innerHTML=started?'取消录制':icon('Download',16)+'录制全片'
+    if(started)record.innerHTML='取消录制'
+    else{
+      clip=false
+      finished=index===chapters.length-1&&progress===1
+      modes()
+      mark()
+    }
     dialog.classList.toggle('recording',started)
     for(const item of all('.film-footer,.film-side,.film-view'))item.inert=started
     floor.disabled=started
     button('photos').disabled=started
+    button('tour').disabled=button('try').disabled=started
     resize()
     refreshTransport()
   }
@@ -215,13 +325,14 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   function beginRecording(){
     recorder=recordShow(canvas,{
       getBackground:()=>'#f2f0ea',
+      caption:trial?(ctx,w,h)=>stamp(ctx,w,h,stampText):undefined,
       onReady(blob,extension){
         recorder=null
         recordingUI(false)
         try{
           const url=URL.createObjectURL(blob)
           const link=document.createElement('a')
-          link.href=url;link.download='未来家-方案放映.'+extension
+          link.href=url;link.download='未来家-'+(trial?'联动试演':'方案放映')+'.'+extension
           setTimeout(()=>URL.revokeObjectURL(url),30000)
           link.click()
           message('已生成静音视频 · '+extension.toUpperCase())
@@ -234,11 +345,12 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     if(playing){
       const dt=previous===undefined?0:Math.min(180,now-previous)
       const t=progress+dt/1000/duration()
-      if(t>=1&&index<chapters.length-1)chapter(index+1)
+      if(t>=1&&!clip&&index<chapters.length-1)chapter(index+1)
       else seek(t)
     }
-    const output=screen.draw({width,height,id:id(),room,...state,...view,firstPerson})
-    sync(output?.active||room)
+    const output=screen.draw({width,height,id:id(),room,...state,...view,firstPerson,locate})
+    if(trial)syncTrial(output)
+    else sync(output?.active||room)
     if(!ready){find('.film-wait').hidden=true;ready=true}
     if(starting){starting=false;beginRecording()}
     if(playing&&finished){
@@ -252,6 +364,8 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   }
   function play(){
     if(playing){pause();return}
+    if(trial&&!trial.total)return
+    if(locate){locate=null;reset()}
     if(finished)chapter(0)
     playing=true;previous=undefined
     refreshTransport();repaint()
@@ -259,6 +373,7 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
   function jump(i){
     if(!chapters[i])return
     pause()
+    if(trial)return chapter(i,1)
     chapter(i,({city:.83,plan:.6,walk:.46,reveal:.5,detail:.56,light:.52,quiet:.36,night:.77})[chapters[i][0]])
   }
   function run(fn){
@@ -273,7 +388,8 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
       if(film==='record'){
         if(recording){cancelRecording();message('录制已取消');return}
         if(canRecord){
-          chapter(0)
+          clip=!!trial&&trial.legs.length>8
+          chapter(clip?index:0)
           starting=true;playing=true
           recordingUI(true)
           message('正在录制 '+outputSize.width+' × '+outputSize.height+' 静音画面，请保持页面可见')
@@ -281,11 +397,34 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
         return
       }
       if(recording)return
+      if(film==='try'){if(!trial)rehearse();return}
+      if(film==='tour'){if(trial)tour();return}
+      if(trial&&b.dataset.scope){
+        short=b.dataset.scope==='short'
+        if(short!==trial.short){
+          rehearse()
+          find('[data-scope="'+b.dataset.scope+'"]')?.focus({preventScroll:true})
+        }
+        return
+      }
       if(film==='play')return play()
       if(film==='restart'){pause();chapter(0);play();return}
       if(film==='next'||film==='prev')return jump(index+(film==='next'?1:-1))
       if(target)return jump(chapters.findIndex(([name])=>name===target))
       pause()
+      if(trial&&b.dataset.phase){
+        const {phase}=b.dataset
+        if(phase==='walk'){locate=null;reset()}
+        seek(phase==='walk'?0:phase==='before'?clock.before:1)
+        refreshTransport()
+        return
+      }
+      if(trial&&b.dataset.locate){
+        locate=locate===b.dataset.locate?null:b.dataset.locate
+        if(frame.walking)seek(clock.before)
+        reset()
+        return
+      }
       if(film==='photos'){closePhotos=photos(document.body);return}
       if(film==='eyes'||film==='follow'){firstPerson=film==='eyes';reset()}
       if(film==='reset')reset()
@@ -299,7 +438,10 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     if(!k||recording)return
     pause()
     const t=+e.target.value/1000
-    if(k==='time')seek(t)
+    if(k==='time'){
+      if(locate&&t<clock.before){locate=null;reset()}
+      seek(t)
+    }
     else state[k==='split'?'white':k]=t
     refreshTransport();repaint()
   }
@@ -307,6 +449,15 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
     if(e.target.tagName!=='SELECT'||recording)return
     run(()=>{
       pause()
+      if(trial){
+        const mode=e.target.dataset.run
+        if(mode==='from')from=e.target.value
+        else if(mode==='target')target=e.target.value
+        else return
+        rehearse()
+        find('[data-run='+mode+']')?.focus({preventScroll:true})
+        return
+      }
       if(e.target===floor){setPlan();return}
       if(['plan','walk'].includes(id())){setPlan(e.target.value);return}
       room=findRoom(e.target.value)
@@ -335,7 +486,7 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
       const dx=e.clientX-pos.x,dy=e.clientY-pos.y
       pos.x=e.clientX;pos.y=e.clientY
       if(old>1){zoom(distance()/old);return}
-      const eye=['reveal','light','quiet'].includes(id())||firstPerson
+      const eye=trial?!frame.walking&&!locate:['reveal','light','quiet'].includes(id())||firstPerson
       const limit=['city','night'].includes(id())?.2:eye?1.15:.8
       view.yaw-=dx*.006
       view.pitch=clamp(view.pitch+dy*(eye?-.004:.004),-limit,limit)
@@ -372,7 +523,7 @@ export function present(world,p,{level,selected,guest,photos,exit,toast}){
       button('record').disabled=!canRecord
       if(!canRecord)button('record').title='此浏览器不支持录制，请使用桌面 Chrome'
     }
-    gestures()
+    gestures();modes()
     setPlan(selected)
     button('play').focus({preventScroll:true})
     return close

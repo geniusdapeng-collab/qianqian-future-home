@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {clamp,extent} from './model.js'
 import {indoorView,itinerary,lighting,region,zones,ease} from './journey.js'
-import {planWalk} from './footpath.js'
+import {planWalk} from './device-route.js'
 import {makeSkyline} from './skyline.js'
 import {makeDetail} from './detail.js'
 import {walker} from './walker.js'
@@ -38,11 +38,11 @@ export function screeningRoom(p,{renderer,contact,scene:home,roomViews}){
     for(const v of views)home.add(v.g)
     views=[]
   }
-  function setFloor(floor,selected){
+  function setFloor(floor,selected,leg){
     const next=roomViews.filter(v=>v.r.floor===floor)
     const rooms=next.map(v=>v.r)
     const trip=itinerary(rooms,selected)
-    const walk=planWalk(next,trip.start.id,trip.stops.map(r=>r.id))
+    const walk=leg?leg.route(next):planWalk(next,trip.start.id,trip.stops.map(r=>r.id))
     const model=walker(walk.path)
     releaseFloor()
     views=next;journey=trip;route=walk;guide=model
@@ -95,7 +95,7 @@ export function screeningRoom(p,{renderer,contact,scene:home,roomViews}){
     }
   }
 
-  function draw({width,height,id,room,progress,white,near,spread,light,yaw,pitch,zoom,firstPerson}){
+  function draw({width,height,id,room,progress,white,near,spread,light,yaw,pitch,zoom,firstPerson,simulation,locate}){
     renderer.shadowMap.enabled=true
     if(id==='city'||id==='night'){
       city.update({width,height,progress:near,night:id==='night',floor:level.id,yaw,pitch,zoom})
@@ -110,23 +110,35 @@ export function screeningRoom(p,{renderer,contact,scene:home,roomViews}){
     }
     const aspect=width/height
     const walking=id==='walk'&&guide.length>0
-    const indoors=walking?firstPerson:!['plan','walk'].includes(id)
+    const indoors=walking?firstPerson:!locate&&!['plan','walk'].includes(id)
     const showZones=id==='plan'
     const pointer=walking?guide.update(progress):null
     guide.group.visible=walking&&!indoors
-    const {daylight,value}=lightAt(light)
+    const {daylight,value}=simulation||lightAt(light)
     const active=pointer?views.find(({r})=>Math.abs(r.x-pointer.pos.x)<=r.w/2&&Math.abs(r.z-pointer.pos.z)<=r.d/2)?.r||room:room
     const angle=(walking?.26:.16)+yaw+(showZones?.28*(1-near):0)
-    const elevation=clamp((walking?.87:1.22)+pitch,.37,1.57)
+    const elevation=clamp((walking?.87:locate?1.06:1.22)+pitch,.37,1.57)
     const dx=sin(angle),dz=cos(angle)
-    const depth=Math.abs(dx)*bounds.w+Math.abs(dz)*bounds.d
-    const horizontal=Math.abs(dz)*bounds.w+Math.abs(dx)*bounds.d
-    const full=Math.max(horizontal/aspect,depth*sin(elevation)+2.65*cos(elevation))*.56
+    const box=locate?room:bounds
+    const depth=Math.abs(dx)*box.w+Math.abs(dz)*box.d
+    const horizontal=Math.abs(dz)*box.w+Math.abs(dx)*box.d
+    const full=Math.max(horizontal/aspect,depth*sin(elevation)+(locate?level.height:2.65)*cos(elevation))*(locate?.63:.56)
     const span=(walking?Math.min(full,Math.max(3.27,2.65/aspect)):full)/zoom
     if(!indoors){
-      const x=pointer?.pos.x??bounds.x,z=pointer?.pos.z??bounds.z
-      plan.position.set(x+dx*cos(elevation)*500,.72+sin(elevation)*500,z+dz*cos(elevation)*500)
-      plan.lookAt(x,.72,z)
+      // Keep the guide in the middle third near outer walls, using the
+      // rest of the frame for the floor and the upcoming bend.
+      let x=pointer?.pos.x??box.x,z=pointer?.pos.z??box.z
+      const h=locate?level.height/2:.72
+      if(pointer&&simulation){
+        const reach=span*aspect
+        const inward=(box.x-x)*dz-(box.z-z)*dx
+        const ahead=(pointer.ahead.x-x)*dz-(pointer.ahead.z-z)*dx
+        const pan=clamp(.27*inward+.32*ahead,-reach*.32,reach*.32)
+        x+=pan*dz
+        z-=pan*dx
+      }
+      plan.position.set(x+dx*cos(elevation)*500,h+sin(elevation)*500,z+dz*cos(elevation)*500)
+      plan.lookAt(x,h,z)
       Object.assign(plan,{left:-span*aspect,right:span*aspect,top:span,bottom:-span})
       plan.updateProjectionMatrix()
     }else{
@@ -161,9 +173,10 @@ export function screeningRoom(p,{renderer,contact,scene:home,roomViews}){
     sky.intensity=indoors?1.45:1.11
     scene.environmentIntensity=.16+.21*daylight
     for(const {g,r,refresh} of views){
-      g.visible=!(indoors&&!walking&&r.id!==active.id&&
+      g.visible=locate?r.id===active.id:!(indoors&&!walking&&r.id!==active.id&&
         (Math.abs(r.x-active.x)>(r.w+active.w)/2+.08||Math.abs(r.z-active.z)>(r.d+active.d)/2+.08))
-      if(g.visible)refresh({dx,dz,indoor:indoors,walking,top:false,focus:'',selected:false,points:false,ceiling:false,daylight,value})
+      if(g.visible)refresh({dx,dz,indoor:indoors,walking,top:false,focus:simulation&&r.id===active.id?active.id:'',
+        selected:false,points:!!locate,ceiling:false,daylight,value})
     }
     const camera=indoors?eye:plan
     if(white<1)contact.render(scene,camera)
@@ -179,7 +192,8 @@ export function screeningRoom(p,{renderer,contact,scene:home,roomViews}){
         renderer.setRenderTarget(null)
       }
     }
-    return {active}
+    const anchor=locate&&views.find(v=>v.r.id===active.id)?.anchors?.find(a=>a.d.id===locate)?.anchor
+    return {active,pin:anchor?anchor.clone().project(camera):null}
   }
   function dispose(){
     releaseFloor()

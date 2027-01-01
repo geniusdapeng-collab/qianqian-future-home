@@ -16,7 +16,7 @@ export function recordingType(canvas){
 
 // Only pixels from the shared WebGL surface enter the stream. A separate opaque
 // canvas supplies the background, even when the viewer uses a transparent canvas.
-export function recordShow(canvas,{onReady,onError,getBackground}){
+export function recordShow(canvas,{onReady,onError,getBackground,caption}){
   const chunks=[]
   let output,ctx,stream,recorder,format
   let frame,timer,flush,bytes=0,last=-Infinity,state='recording'
@@ -35,6 +35,7 @@ export function recordShow(canvas,{onReady,onError,getBackground}){
     const scale=Math.min(w/canvas.width,h/canvas.height)
     const width=canvas.width*scale,height=canvas.height*scale
     ctx.drawImage(canvas,(w-width)/2,(h-height)/2,width,height)
+    caption?.(ctx,w,h)
   }
   function tick(now){
     if(state!=='recording')return

@@ -5,7 +5,7 @@ import {icon,esc} from './icons.js'
 import './experience.css'
 import {tour} from './tour.js'
 import {story} from './story.js'
-import {playback} from './playback.js'
+import {playback,hasNarration} from './playback.js'
 import {routeLayer} from './route.js'
 import './route.css'
 import {present} from './presentation.js'
@@ -29,7 +29,8 @@ function controls(d,index){
     </div>${slider}</div>`
 }
 
-export function experience(container,p,{guest=false,atelier,photos,changed,toast,quote,go,floor,onFloor,onReady,onFailure}){
+export function experience(container,p,{guest=false,atelier,photos,changed,toast,quote,pricing,go,floor,onFloor,onReady,onFailure}){
+  const guideName=hasNarration?'语音讲解':'字幕讲解'
   const root=document.createElement('div')
   root.className='experience'+(guest?' guest':'')
   container.replaceChildren(root)
@@ -69,7 +70,7 @@ export function experience(container,p,{guest=false,atelier,photos,changed,toast
     <div class="viewtools">${tool('lookUp','LampCeiling','抬头看灯，点击灯具可试控')}${tool('points','MapPin','显示本房设备位置')}${tool('labels','Eye','隐藏空间标签')}${guest?'':tool('snapshot','Camera','保存效果图')}<div class="slice"></div>${tool('plus','Plus','放大')}${tool('minus','Minus','缩小')}${tool('reset','RotateCcw','还原视角')}</div>
     <div class="tips">${icon('Hand',14)} 拖动旋转<span>·</span>滚动缩放<span>·</span>点击房间控制设备</div>
     <div class="mode-feedback" role="status" hidden></div>
-    <div class="scene-tray"><button data-act="guide" aria-pressed="true" title="已开启场景讲解，点击改为直接切换">${icon('Play',15)}<span>语音讲解</span></button><div class="scene-list"></div></div>
+    <div class="scene-tray"><button data-act="guide" aria-pressed="true" title="已开启场景讲解，点击改为直接切换">${icon('Play',15)}<span>${guideName}</span></button><div class="scene-list"></div></div>
   </section>
   <aside class="room-panel">
     <div class="panel-top"><div class="panel-heading"><b>空间控制</b>${guest?'':'<button data-act="atelier" title="软装搭配">'+icon('Sparkles',15)+'软装搭配</button>'}<button data-act="present" disabled title="按本层户型放映模拟方案">${icon('Play',14)}方案放映</button></div>
@@ -267,6 +268,7 @@ export function experience(container,p,{guest=false,atelier,photos,changed,toast
       world.refresh(id,indoor,false,{stack,indoor,level,preview:guide.preview})
     }
     const update=tour(panel,p,{scene:{...s,intro},steps,control:(action,i)=>player.control(action,i)})
+    if(!hasNarration)panel.querySelector('.tr-mute').hidden=true
     guide={routeLayer:route,exit:()=>player.control('exit'),destroy:()=>{
       document.removeEventListener('click',outside,true)
       player.destroy()
@@ -497,7 +499,7 @@ export function experience(container,p,{guest=false,atelier,photos,changed,toast
     switch(act){
       case 'present':
         if(!world||refreshAtelier||stopFilm)return
-        stopFilm=present(world,p,{guest,photos,level,selected,toast,exit(){
+        stopFilm=present(world,p,{guest,photos,level,selected,toast,pricing:guest?undefined:pricing,exit(){
           stopFilm=null
           b.focus({preventScroll:true})
         }})
@@ -505,9 +507,9 @@ export function experience(container,p,{guest=false,atelier,photos,changed,toast
       case 'guide':
         narrate=!narrate
         pressed(b,narrate)
-        b.innerHTML=icon(narrate?'Play':'Waypoints',15)+'<span>'+(narrate?'语音讲解':'直接切换')+'</span>'
+        b.innerHTML=icon(narrate?'Play':'Waypoints',15)+'<span>'+(narrate?guideName:'直接切换')+'</span>'
         b.title=narrate?'已开启场景讲解，点击改为直接切换':'点击开启场景讲解'
-        announce(narrate?'点选场景，播放语音讲解':'点选场景，直接切换设备状态')
+        announce(narrate?'点选场景，播放'+guideName:'点选场景，直接切换设备状态')
         break
       case 'snapshot':saveImage(b);break
       case 'atelier':openAtelier();break

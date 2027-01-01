@@ -351,8 +351,13 @@ export function makeSkyline(p){
   const halos=batch(scene,'halos',new T.PlaneGeometry(),haloMaterial())
   const panes=batch(scene,'windows',box,surface(night,glass))
   const block=blocks.add,crown=plants.add
-  let seed=483
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  // Use the studio's material sampler with a local seed. Layer count can
+  // vary the district without including any project or customer identifier.
+  let seed=483+p.floors.length
+  function random(){
+    seed=seed*48271%2147483647
+    return seed/2147483647
+  }
   function tree(x,z,h,detail=false){
     block(x,h*.29,z,h*.049,h*.58,h*.049,0x82654c)
     const type=Math.floor(random()*leaves.length)

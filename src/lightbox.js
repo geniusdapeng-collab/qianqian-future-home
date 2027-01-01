@@ -1,85 +1,7 @@
 import { icon } from './icons.js'
 import './lightbox.css'
 
-const MiB = 1024 * 1024
-const invalid = '请使用完整的 JPG、PNG 或 WebP 静态图片'
-const tooLarge = '单张上限为 2400 万像素，长边不超过 8192 像素'
-
-// Check the encoded dimensions before asking the browser to allocate a bitmap.
-// A suffix or MIME type alone cannot identify a photo or limit its decoded size.
-function dimensions(buffer) {
-  const data = new DataView(buffer), n = data.byteLength
-  const byte = offset => data.getUint8(offset)
-  const word = offset => data.getUint16(offset)
-  const tag = i => String.fromCharCode(byte(i), byte(i + 1), byte(i + 2), byte(i + 3))
-  if (n < 26) throw Error(invalid)
-  if (data.getUint32(0) === 0x89504e47 && data.getUint32(4) === 0x0d0a1a0a &&
-      data.getUint32(8) === 13 && tag(12) === 'IHDR') {
-    for (let i = 33; i + 12 <= n; i += data.getUint32(i) + 12) {
-      if (tag(i + 4) === 'acTL') throw Error('请先将动图导出为单张静态图片')
-      if (tag(i + 4) === 'IDAT') return [data.getUint32(16), data.getUint32(20)]
-    }
-  }
-  if (word(0) === 0xffd8) {
-    let i = 2
-    while (i + 9 <= n && byte(i) === 255) {
-      while (i < n && byte(i) === 255) i++
-      if (i + 8 > n) break
-      const marker = byte(i++), length = word(i)
-      if (length < 2 || i + length > n || marker === 0xda || marker === 0xd9) break
-      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && length >= 8) {
-        return [word(i + 5), word(i + 3)]
-      }
-      i += length
-    }
-  }
-  if (tag(0) === 'RIFF' && tag(8) === 'WEBP') {
-    let canvas
-    for (let i = 12; i + 8 <= n;) {
-      const chunk = tag(i), size = data.getUint32(i + 4, true), start = i + 8
-      if (start + size > n) break
-      if (chunk === 'VP8X' && size === 10) {
-        if (byte(start) & 2) throw Error('请先将动图导出为单张静态图片')
-        const read24 = at => data.getUint16(at, true) + 65536 * byte(at + 2)
-        canvas = [read24(start + 4) + 1, read24(start + 7) + 1]
-      }
-      let frame
-      if (chunk === 'VP8 ' && size >= 10 && word(start + 3) === 0x9d01 && byte(start + 5) === 0x2a) {
-        frame = [data.getUint16(start + 6, true) & 0x3fff, data.getUint16(start + 8, true) & 0x3fff]
-      } else if (chunk === 'VP8L' && size >= 5 && byte(start) === 0x2f) {
-        const bits = data.getUint32(start + 1, true)
-        frame = [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1]
-      }
-      if (frame) {
-        if (canvas && canvas.some((v, k) => frame[k] !== v)) break
-        return frame
-      }
-      i = start + size + (size & 1)
-    }
-  }
-  throw Error(invalid)
-}
-
-async function decode(file, expectedPixels) {
-  let image
-  try {
-    image = await createImageBitmap(file)
-    const { width, height } = image
-    if (width * height !== expectedPixels || Math.max(width, height) > 8192) throw Error(invalid)
-    const scale = 2048 / Math.max(width, height)
-    if (scale >= 1) return image
-    const reduced = await createImageBitmap(image, {
-      resizeWidth: Math.max(1, Math.round(width * scale)),
-      resizeHeight: Math.max(1, Math.round(height * scale)),
-      resizeQuality: 'high'
-    })
-    image.close()
-    return reduced
-  } catch (error) {
-    image?.close()
-    throw Error('图片解码失败，请重新导出静态图片', { cause: error })
-  }
-}
+import { loadPhotos, photoDownloads } from './photos.js'
 
 function layer(photo, width, height) {
   const canvas = document.createElement('canvas')
@@ -178,7 +100,7 @@ export function openLightbox(host) {
   const status = find('.lb-status'), play = action('play')
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   let photos = [], pair = [0, 1], busy = false, closed = false, animation = 0
-  const urls = new Set()
+  const downloads = photoDownloads()
 
   function message(text = '', error = false) {
     status.textContent = text
@@ -257,31 +179,10 @@ export function openLightbox(host) {
     if (!files.length || busy || closed) return
     pause()
     lock(true)
-    const pending = [], pixels = []
-    let index = 0
+    let pending
     try {
-      if (files.length < 2 || files.length > 8) throw Error('请一次选择 2–8 张照片')
-      if (files.some(f => f.size > 16 * MiB)) throw Error('每张照片请控制在 16 MiB 以内')
-      if (files.reduce((sum, f) => sum + f.size, 0) > 64 * MiB) throw Error('这组照片合计超过 64 MiB，请减少张数')
-      let total = 0
-      for (const f of files) {
-        index++
-        message('正在检查第 ' + index + ' 张照片…')
-        const [w, h] = dimensions(await f.arrayBuffer())
-        if (closed) return
-        if (!w || !h) throw Error(invalid)
-        if (w > 8192 || h > 8192 || w * h > 24000000) throw Error(tooLarge)
-        pixels.push(w * h)
-        total += w * h
-        if (total > 96000000) throw Error('这组照片合计超过 9600 万像素，请减少张数')
-      }
-      for (index = 1; index <= files.length; index++) {
-        message('正在读取 ' + index + ' / ' + files.length + '…')
-        const photo = files[index - 1]
-        pending.push({ name: photo.name, image: await decode(photo, pixels[index - 1]) })
-        if (closed) return
-      }
-      index = 0
+      pending = await loadPhotos(files, { closed: () => closed, report: message })
+      if (closed) return
       present(pending, 0, 1)
       release(photos)
       photos = pending
@@ -293,9 +194,9 @@ export function openLightbox(host) {
       find('.lb-ready').hidden = action('replace').hidden = false
       split(500)
     } catch (error) {
-      if (!closed) message((index ? '第 ' + index + ' 张 · ' : '') + (error.name === 'Error' ? error.message : '无法读取照片，请重选文件'), true)
+      if (!closed) message(error.message || '无法读取照片，请重选文件', true)
     } finally {
-      if (pending !== photos) release(pending)
+      if (pending && pending !== photos) release(pending)
       if (!closed) {
         lock(false)
         if (pending === photos) range.focus({ preventScroll: true })
@@ -303,9 +204,6 @@ export function openLightbox(host) {
     }
   }
 
-  function revoke(url) {
-    if (urls.delete(url)) URL.revokeObjectURL(url)
-  }
   action('save').onclick = async () => {
     pause()
     lock(true)
@@ -327,17 +225,10 @@ export function openLightbox(host) {
       }
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
       if (closed) return
-      if (!blob) throw Error('PNG 生成失败')
-      const link = document.createElement('a')
-      const url = URL.createObjectURL(blob)
-      urls.add(url)
-      setTimeout(() => revoke(url), 30000)
-      link.href = url
-      link.download = '未来家-照片对比-' + Date.now() + '.png'
-      link.click()
+      downloads.save(blob)
       message('已生成对比图 · PNG ' + width + ' × ' + height)
     } catch (error) {
-      if (!closed) message('保存失败，请重试。' + error.message, true)
+      if (!closed) message(error.message.startsWith('保存失败') ? error.message : '保存失败，请重试。' + error.message, true)
     } finally {
       canvas.width = canvas.height = 0
       if (!closed) lock(false)
@@ -350,7 +241,7 @@ export function openLightbox(host) {
     pause()
     document.removeEventListener('visibilitychange', pause)
     release(photos)
-    for (const url of urls) revoke(url)
+    downloads.dispose()
     file.value = ''
     for (const canvas of layers.children) canvas.width = canvas.height = 0
     left.replaceChildren()
